@@ -1,7 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "Bash(chmod +x /Users/alban/Documents/ema/ema-s8-metrologie/tp-1/david-alban-prometheus-grafana/deploy.sh /Users/alban/Documents/ema/ema-s8-metrologie/tp-1/david-alban-prometheus-grafana/generate-traffic.sh)"
-    ]
-  }
-}

@@ -1,0 +1,30 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: air-quality-importer
+  namespace: logging
+  labels:
+    app: air-quality-importer
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: air-quality-importer
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: air-quality-importer
+        image: air-quality-importer:v1.0.0
+        imagePullPolicy: Never
+        env:
+        - name: LS_JAVA_OPTS
+          value: "-Xms256m -Xmx256m"
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            cpu: 500m
+            memory: 768Mi

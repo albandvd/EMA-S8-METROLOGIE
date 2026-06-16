@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: logstash-config
+  namespace: logging
+data:
+  logstash.yml: |
+    http.host: "0.0.0.0"
+    pipeline.workers: 1
+    xpack.monitoring.enabled: false
+
+  logstash.conf: |
+    input {
+      beats {
+        port => 5044
+      }
+    }
+
+    filter {
+      # Parse the app log line as JSON
+      json {
+        source => "message"
+      }
+
+      if "_jsonparsefailure" in [tags] {
+        drop { }
+      }
+
+      mutate {
+        remove_field => ["ecs", "agent", "input", "log", "host", "@version", "tags"]
+      }
+    }
+
+    output {
+      elasticsearch {
+        hosts  => ["http://elasticsearch:9200"]
+        index  => "app-logs-%{+YYYY.MM.dd}"
+        action => "index"
+      }
+    }

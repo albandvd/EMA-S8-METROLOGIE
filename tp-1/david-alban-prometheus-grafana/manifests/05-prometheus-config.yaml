@@ -1,0 +1,92 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets: ['alertmanager:9093']
+
+    rule_files:
+      - /etc/prometheus/rules.yaml
+
+    scrape_configs:
+      - job_name: 'kubernetes-service-endpoints'
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces:
+              names: [monitoring]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          - source_labels: [__address__, __meta_kubernetes_service_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - action: labelmap
+            regex: __meta_kubernetes_service_label_(.+)
+          - source_labels: [__meta_kubernetes_namespace]
+            action: replace
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_service_name]
+            action: replace
+            target_label: job
+
+  rules.yaml: |
+    groups:
+      - name: component-availability
+        rules:
+          - alert: ComponentDown
+            expr: up == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Composant {{ $labels.job }} indisponible"
+              description: "{{ $labels.job }} (instance {{ $labels.instance }}) est injoignable depuis plus d'1 minute."
+
+      - name: http-errors
+        rules:
+          - alert: TooMany5xxErrors
+            expr: sum(increase(http_requests_total{status=~"5.."}[5m])) > 10
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Trop d'erreurs HTTP 5xx"
+              description: "Plus de 10 erreurs HTTP 5xx sur les 5 dernières minutes (valeur actuelle: {{ $value | printf \"%.0f\" }})."
+
+      - name: alertmanager-kubernetes
+        rules:
+          - alert: AlertmanagerUnavailableInKubernetes
+            expr: kube_deployment_status_replicas_available{deployment="alertmanager", namespace="monitoring"} == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Alertmanager indisponible dans Kubernetes"
+              description: "Le déploiement Alertmanager n'a plus aucun réplica disponible."
+
+      - name: app-specific
+        rules:
+          - alert: HighQueueSize
+            expr: app_queue_size > 80
+            for: 2m
+            labels:
+              severity: warning
+            annotations:
+              summary: "File de traitement saturée"
+              description: "La file de traitement de l'application dépasse 80 éléments depuis plus de 2 minutes (valeur: {{ $value | printf \"%.0f\" }})."
